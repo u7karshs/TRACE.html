@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  :root{ color-scheme:light; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); }
+  body{ margin:0; font-size:14px; }
+  img{ max-width:100%; }
+  [hidden]{ display:none!important; }
+</style>
+<title>TRACE: Training-Free Output-Feedback Control of Multi-Condition Diffusion Models</title>
+<meta name="description" content="TRACE closes a training-free, gradient-free feedback loop around a frozen diffusion model, correcting each condition's strength from the generated image.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+  /* Layout: single centered column, narrow for prose, wider for figures. Cool neutrals, one crimson accent that ties to the "ours" color in the paper's figures. */
+  :root{
+    color-scheme: light;
+    --bg:#fbfcfe;
+    --surface:#ffffff;
+    --surface-2:#f3f5f9;
+    --text:#121926;
+    --muted:#5b6672;
+    --border:#e3e8ef;
+    --border-strong:#cbd3de;
+    --accent:#d1495b;
+    --accent-ink:#b23a4a;
+    --accent-soft:rgba(209,73,91,0.10);
+    --ring:rgba(209,73,91,0.38);
+    --on-accent:#ffffff;
+    --font-display:"Space Grotesk","Segoe UI",system-ui,sans-serif;
+    --font-body:"Inter","Segoe UI",system-ui,sans-serif;
+    --font-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+    --maxw:1060px;
+    --textw:720px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      color-scheme: dark;
+      --bg:#0e1319;
+      --surface:#151c25;
+      --surface-2:#1b2430;
+      --text:#eef2f7;
+      --muted:#9aa6b4;
+      --border:#263140;
+      --border-strong:#36435a;
+      --accent:#e4677a;
+      --accent-ink:#ef7e8f;
+      --accent-soft:rgba(228,103,122,0.14);
+      --ring:rgba(228,103,122,0.45);
+      --on-accent:#2a0f14;
+    }
+  }
+  :root[data-theme="dark"]{
+    color-scheme: dark;
+    --bg:#0e1319;
+    --surface:#151c25;
+    --surface-2:#1b2430;
+    --text:#eef2f7;
+    --muted:#9aa6b4;
+    --border:#263140;
+    --border-strong:#36435a;
+    --accent:#e4677a;
+    --accent-ink:#ef7e8f;
+    --accent-soft:rgba(228,103,122,0.14);
+    --ring:rgba(228,103,122,0.45);
+    --on-accent:#2a0f14;
+  }
+
+  html{ scroll-behavior:smooth; }
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--font-body);
+    line-height:1.62;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  .wrap{
+    max-width:var(--maxw);
+    margin-inline:auto;
+    padding-left:max(20px, env(safe-area-inset-left, 0px));
+    padding-right:max(20px, env(safe-area-inset-right, 0px));
+  }
+  a{ color:var(--accent-ink); text-decoration:none; }
+  a:hover{ text-decoration:underline; text-underline-offset:3px; }
+  :focus-visible{ outline:2px solid var(--accent); outline-offset:3px; border-radius:4px; }
+
+  /* ---------- hero ---------- */
+  .hero{ text-align:center; padding-block:64px 26px; }
+  .eyebrow{
+    font-family:var(--font-mono);
+    font-size:.72rem;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--accent-ink);
+    margin:0 0 18px;
+  }
+  .title{
+    font-family:var(--font-display);
+    font-weight:600;
+    font-size:clamp(1.55rem,3.8vw,2.5rem);
+    line-height:1.16;
+    letter-spacing:-0.015em;
+    margin:0 auto;
+  }
+  .subtitle{
+    margin:16px auto 0;
+    max-width:40ch;
+    color:var(--muted);
+    font-size:clamp(1rem,1.6vw,1.12rem);
+    text-wrap:balance;
+  }
+  .authors{
+    margin:26px auto 2px;
+    font-size:1.05rem;
+    max-width:48ch;
+  }
+  .authors .lead{ color:var(--text); font-weight:600; }
+  .authors .ph{ color:var(--muted); }
+  .sep{ color:var(--border-strong); padding:0 .35em; }
+  .affil{ color:var(--muted); font-size:.98rem; margin-top:4px; }
+  .venue{
+    display:inline-flex; align-items:center; gap:.55em;
+    margin-top:18px;
+    font-family:var(--font-mono);
+    font-size:.78rem;
+    color:var(--muted);
+    border:1px solid var(--border);
+    background:var(--surface);
+    padding:.42em .85em;
+    border-radius:999px;
+  }
+  .venue .dot{ width:7px; height:7px; border-radius:50%; background:var(--accent); }
+
+  .links{ display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin-top:26px; }
+  .btn{
+    display:inline-flex; align-items:center; gap:.5em;
+    padding:.6em 1.05em;
+    border-radius:999px;
+    border:1px solid var(--border-strong);
+    background:var(--surface);
+    color:var(--text);
+    font-weight:500; font-size:.95rem;
+    transition:border-color .15s, color .15s, background .15s, transform .05s;
+  }
+  .btn svg{ width:16px; height:16px; }
+  .btn:hover{ border-color:var(--accent); color:var(--accent-ink); background:var(--accent-soft); text-decoration:none; }
+  .btn:active{ transform:translateY(1px); }
+  .btn.primary{ background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .btn.primary:hover{ background:var(--accent-ink); color:var(--on-accent); }
+
+  /* ---------- sections ---------- */
+  .section{ padding-block:40px; border-top:1px solid var(--border); }
+  .section:first-of-type{ border-top:0; padding-top:18px; }
+  .sec-eyebrow{
+    font-family:var(--font-mono);
+    font-size:.72rem; letter-spacing:.16em; text-transform:uppercase;
+    color:var(--accent-ink); text-align:center; margin:0 0 8px;
+  }
+  h2{
+    font-family:var(--font-display);
+    font-weight:600;
+    font-size:clamp(1.3rem,2.5vw,1.72rem);
+    letter-spacing:-0.01em;
+    text-align:center;
+    text-wrap:balance;
+    margin:0 0 26px;
+  }
+  .prose{ max-width:var(--textw); margin-inline:auto; }
+  .prose p{ font-size:1.055rem; margin:0 0 1em; }
+  .prose p:last-child{ margin-bottom:0; }
+  .abstract-box{ max-width:820px; margin-inline:auto; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:24px 28px; }
+  .abstract-box p{ margin:0; font-size:1.01rem; line-height:1.72; text-align:left; }
+
+  /* ---------- figures ---------- */
+  figure{ margin:0; }
+  .fig img{
+    display:block; width:100%; height:auto; max-width:100%;
+    border:1px solid var(--border);
+    border-radius:14px;
+    background:var(--surface-2);
+    box-shadow:0 1px 2px rgba(16,24,40,.04), 0 10px 26px -18px rgba(16,24,40,.28);
+  }
+  .fig.narrow{ max-width:760px; margin-inline:auto; }
+  .fig.mid{ max-width:940px; margin-inline:auto; }
+  figcaption{
+    max-width:760px; margin:14px auto 0;
+    color:var(--muted); font-size:.9rem; line-height:1.55; text-align:center;
+  }
+  figcaption b{ color:var(--text); font-weight:600; }
+
+  /* ---------- feedback loop diagram ---------- */
+  .loop{ max-width:860px; margin:0 auto 10px; }
+  .loop svg{ width:100%; height:auto; display:block; }
+  .loopline{ fill:none; stroke:var(--border-strong); stroke-width:2.2; stroke-linecap:round; }
+  .flow-arrow{ fill:var(--muted); }
+  .flow-label{ fill:var(--accent-ink); font-family:var(--font-mono); font-size:11px; }
+  .node{ fill:var(--surface); stroke:var(--border-strong); stroke-width:1.5; }
+  .node-label{ fill:var(--text); font-family:var(--font-mono); font-size:13px; }
+  .node-sub{ fill:var(--muted); font-family:var(--font-mono); font-size:10.5px; }
+  .signal{ fill:var(--accent); filter:drop-shadow(0 0 5px var(--ring)); offset-rotate:0deg;
+    offset-path:path('M150,80 H750 V260 H150 Z');
+    animation:trace-loop 7s linear infinite; }
+  @keyframes trace-loop{ from{ offset-distance:0%; } to{ offset-distance:100%; } }
+
+  /* ---------- key-number tiles ---------- */
+  .tiles{ display:grid; grid-template-columns:repeat(4,1fr); gap:14px; max-width:900px; margin:0 auto 30px; }
+  .tile{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:20px 16px; text-align:center; }
+  .tile .num{ font-family:var(--font-display); font-weight:600; font-size:clamp(1.25rem,2.7vw,1.7rem); color:var(--accent-ink); line-height:1.05; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .tile .lbl{ color:var(--muted); font-size:.84rem; margin-top:9px; }
+
+  /* ---------- guarantees ---------- */
+  .guar{ display:grid; grid-template-columns:1fr 1fr; gap:16px; max-width:var(--textw); margin:26px auto 0; }
+  .card{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:20px; }
+  .card .tag{ font-family:var(--font-mono); font-size:.7rem; letter-spacing:.12em; text-transform:uppercase; color:var(--accent-ink); }
+  .card h3{ font-family:var(--font-display); font-weight:600; font-size:1.05rem; margin:.5em 0 .4em; }
+  .card p{ margin:0; color:var(--muted); font-size:.95rem; }
+
+  /* ---------- components ---------- */
+  .parts{ display:grid; grid-template-columns:repeat(3,1fr); gap:14px 22px; max-width:var(--textw); margin:30px auto 0; }
+  .part{ }
+  .part dt{ font-family:var(--font-mono); font-size:.82rem; color:var(--text); font-weight:500; }
+  .part dd{ margin:4px 0 0; color:var(--muted); font-size:.9rem; }
+
+  /* ---------- bibtex ---------- */
+  .bibhead{ display:flex; align-items:center; justify-content:space-between; max-width:820px; margin:0 auto 10px; }
+  .bibhead h2{ margin:0; text-align:left; }
+  .copybtn{ font-family:var(--font-mono); font-size:.78rem; border:1px solid var(--border-strong); background:var(--surface); color:var(--text); border-radius:8px; padding:.45em .8em; cursor:pointer; }
+  .copybtn:hover{ border-color:var(--accent); color:var(--accent-ink); }
+  pre.code{
+    max-width:820px; margin:0 auto; overflow-x:auto;
+    background:var(--surface-2); border:1px solid var(--border); border-radius:12px;
+    padding:18px 20px; font-family:var(--font-mono); font-size:.83rem; line-height:1.65; color:var(--text);
+  }
+
+  /* ---------- footer ---------- */
+  footer{ border-top:1px solid var(--border); margin-top:14px; padding-block:30px 48px; text-align:center; color:var(--muted); font-size:.86rem; }
+  footer p{ margin:.3em 0; }
+
+  @media (max-width:640px){
+    .tiles{ grid-template-columns:1fr 1fr; }
+    .guar{ grid-template-columns:1fr; }
+    .parts{ grid-template-columns:1fr 1fr; }
+    .bibhead{ flex-direction:column; align-items:flex-start; gap:10px; }
+    .bibhead h2{ text-align:left; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    html{ scroll-behavior:auto; }
+    .signal{ animation:none; offset-distance:2%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <p class="eyebrow">Accepted at AAAI&#8209;27</p>
+    <h1 class="title">TRACE: Training&#8209;Free Output&#8209;Feedback Control<br>of Multi&#8209;Condition Diffusion Models</h1>
+    <p class="subtitle">A frozen diffusion model that corrects its own conditioning from the image it is generating.</p>
+
+    <p class="authors">
+      <span class="lead">Utkarsh Srivastava</span><span class="sep">·</span><span class="ph">[Co&#8209;author]</span><span class="sep">·</span><span class="ph">[Advisor]</span>
+    </p>
+    <p class="affil">Indian Institute of Technology Guwahati</p>
+    <p class="venue"><span class="dot"></span> The 41st AAAI Conference on Artificial Intelligence · Montréal, 2027</p>
+
+    <nav class="links">
+      <a class="btn primary" href="#" aria-label="Paper PDF">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+        Paper
+      </a>
+      <a class="btn" href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"/><path d="m6 14 6 6 6-6"/><path d="M4 4h16"/></svg>
+        arXiv
+      </a>
+      <a class="btn" href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg>
+        Code
+      </a>
+      <a class="btn" href="#" aria-label="Video (link coming soon)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+        Video
+      </a>
+      <a class="btn" href="#bibtex">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2zM20 11h-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2z"/></svg>
+        BibTeX
+      </a>
+    </nav>
+  </header>
+
+  <!-- teaser -->
+  <section class="section">
+    <figure class="fig mid">
+      <img src="figures/qualitative.png" alt="Four columns: Canny edge reference, depth reference, open-loop result, and TRACE-2P result, for an airplane scene and a person-on-bench scene.">
+      <figcaption>Two controls, <b>Canny edges</b> and <b>depth</b>, with their strengths miscalibrated. The <b>open loop</b> drifts away from the conditions. <b>TRACE&#8209;2P (ours)</b> follows both the edges and the depth.</figcaption>
+    </figure>
+  </section>
+
+  <!-- abstract -->
+  <section id="abstract" class="section">
+    <h2>Abstract</h2>
+    <div class="abstract-box">
+      <p>Conditional diffusion models inject spatial conditions such as edges and depth at fixed or scheduled strengths, and nothing checks whether the output satisfies them. Adaptive weighting schemes exist, but they react to signals measured inside the network. We show that such internal signals cannot detect a miscalibrated conditioning scale, an error that costs 0.27 edge fidelity at 3× the appropriate strength. We present TRACE (Training&#8209;free Reference&#8209;trAcking via Closed&#8209;loop Estimation), which reads the sampler's Tweedie preview with frozen perception models to measure the output instead. Per&#8209;condition Kalman filters calibrated to the diffusion schedule denoise those readings, and a safeguarded proportional–integral controller trims each condition's weight, closing the loop. We derive a measurability law relating sensor fidelity to the noise level and prove that unfiltered feedback is worse than none. A two&#8209;pass variant, TRACE&#8209;2P, runs a short probe before the final pass to correct gross miscalibration that in&#8209;loop trims cannot reach. On SDXL with dual ControlNets over COCO, TRACE recovers 61–75% of the quality lost at 0.25× scales and cuts tail constraint violations from 47% to 13%. At 3× scales it gains +0.073 edge fidelity and cuts KID from 8.6 to 5.7. When no reachable error remains, on clean inputs or under contradictory references, its safeguards revert to the feedforward baseline, which achieves the best KID (4.55) and prompt alignment (0.333) on the conflict benchmark, at no measurable cost. TRACE needs no training and takes no gradients.</p>
+    </div>
+  </section>
+
+  <!-- method -->
+  <section id="method" class="section">
+    <p class="sec-eyebrow">How it works</p>
+    <h2>One control loop around a frozen model</h2>
+
+    <div class="loop" role="img" aria-label="A feedback loop: the generator produces a preview, sensors measure the error, the controller sets the scales, and the correction returns to the generator.">
+      <svg viewBox="0 0 900 340" xmlns="http://www.w3.org/2000/svg">
+        <!-- rectangle flow between the four boxes, clockwise -->
+        <line class="loopline" x1="238" y1="80" x2="662" y2="80"/>
+        <line class="loopline" x1="750" y1="107" x2="750" y2="233"/>
+        <line class="loopline" x1="662" y1="260" x2="238" y2="260"/>
+        <line class="loopline" x1="150" y1="233" x2="150" y2="107"/>
+
+        <!-- direction arrows -->
+        <polygon class="flow-arrow" points="446,74 460,80 446,86"/>
+        <polygon class="flow-arrow" points="744,164 756,164 750,176"/>
+        <polygon class="flow-arrow" points="454,254 440,260 454,266"/>
+        <polygon class="flow-arrow" points="144,176 156,176 150,164"/>
+
+        <!-- what flows on each leg -->
+        <text class="flow-label" x="450" y="66" text-anchor="middle">decode</text>
+        <text class="flow-label" x="768" y="164" text-anchor="start">measure e&#7522;</text>
+        <text class="flow-label" x="450" y="285" text-anchor="middle">error</text>
+        <text class="flow-label" x="132" y="164" text-anchor="end">set scales</text>
+
+        <!-- nodes at the four corners -->
+        <g>
+          <rect class="node" x="62" y="53" width="176" height="54" rx="12"/>
+          <text class="node-label" x="150" y="78" text-anchor="middle">Generator</text>
+          <text class="node-sub" x="150" y="95" text-anchor="middle">frozen diffusion</text>
+        </g>
+        <g>
+          <rect class="node" x="662" y="53" width="176" height="54" rx="12"/>
+          <text class="node-label" x="750" y="78" text-anchor="middle">Preview x&#770;&#8320;</text>
+          <text class="node-sub" x="750" y="95" text-anchor="middle">tiny decoder</text>
+        </g>
+        <g>
+          <rect class="node" x="662" y="233" width="176" height="54" rx="12"/>
+          <text class="node-label" x="750" y="258" text-anchor="middle">Sensors</text>
+          <text class="node-sub" x="750" y="275" text-anchor="middle">Canny &#183; depth</text>
+        </g>
+        <g>
+          <rect class="node" x="62" y="233" width="176" height="54" rx="12"/>
+          <text class="node-label" x="150" y="258" text-anchor="middle">Controller</text>
+          <text class="node-sub" x="150" y="275" text-anchor="middle">Kalman + PI</text>
+        </g>
+
+        <circle class="signal" r="6"/>
+      </svg>
+    </div>
+    <p class="prose" style="text-align:center;color:var(--muted);font-size:.9rem;max-width:620px;">Each step: decode a quick preview, measure the error in every condition, correct that condition's strength. No training, no gradients.</p>
+
+    <div class="prose" style="margin-top:28px;"><p>TRACE is a <b>two&#8209;degree&#8209;of&#8209;freedom</b> controller. A feedforward allocator sets the relative weights between the conditions, and a feedback trim sets their absolute scale from the measured output. Perceptual sensors read a fast Tweedie preview, per&#8209;condition Kalman filters denoise the readings, and a safeguarded PI controller moves the weights under a fixed budget.</p></div>
+
+    <figure class="fig" style="margin-top:28px;">
+      <img src="figures/architecture.png" alt="Block diagram of the TRACE system: a frozen conditional diffusion pipeline on top, and a gradient-free estimation-and-control loop below it.">
+      <figcaption>The frozen pipeline (top, blue) is untouched. A gradient&#8209;free loop measures each condition's error from a tiny preview (green), filters it with a per&#8209;condition Kalman gate, and sets the scales under a fixed budget (orange). <b>TRACE&#8209;2P</b> adds one short probe pass (dashed).</figcaption>
+    </figure>
+
+    <div class="prose" style="margin-top:34px;"><p>The filter is not hand&#8209;tuned. A one&#8209;time calibration fits how reliable each sensor is at every step, and the two guarantees below rest on it.</p></div>
+
+    <figure class="fig" style="margin-top:18px;">
+      <img src="figures/measurability.png" alt="Three plots: correlation of each sensor reading with the terminal error, measurement noise, and blur bias across the trajectory, for canny and depth.">
+      <figcaption>The <b>measurability law</b>. How well a preview reading predicts the final error depends on the step and the modality: depth (low frequency) becomes reliable before edges (high frequency). <b>Left:</b> correlation with the terminal error. <b>Middle:</b> measurement noise. <b>Right:</b> blur bias, large and slow for edges, small and fast for depth. The fitted laws calibrate each condition's Kalman filter. N&#8202;=&#8202;200 trajectories.</figcaption>
+    </figure>
+
+    <div class="guar">
+      <div class="card">
+        <span class="tag">Proposition 1</span>
+        <h3>Internal signals can't see miscalibration</h3>
+        <p>Scaling every condition by the same factor leaves the residual geometry the allocator reads unchanged, so no internal signal can detect it. Only a measurement of the generated image can, and feedback with integral action then adapts to it.</p>
+      </div>
+      <div class="card">
+        <span class="tag">Proposition 2</span>
+        <h3>Unfiltered feedback is worse than none</h3>
+        <p>Raw feedback injects the full sensor noise early, when the preview is least reliable. The calibrated Kalman gate removes the blur bias and caps each correction by the current uncertainty, so the loop follows the image, not the sensor.</p>
+      </div>
+    </div>
+
+    <dl class="parts">
+      <div class="part"><dt>Sensors</dt><dd>Canny and depth error read from the decoded preview, gradient&#8209;free.</dd></div>
+      <div class="part"><dt>Filter</dt><dd>A per&#8209;condition Kalman gate smooths noisy early measurements.</dd></div>
+      <div class="part"><dt>Controller</dt><dd>Safeguarded PI with deadband, authority scheduling, stall back&#8209;off, and anti&#8209;windup.</dd></div>
+      <div class="part"><dt>Budget</dt><dd>A fixed absolute budget trims under&#8209;conditioning up and projects over&#8209;conditioning down. One mechanism, both directions.</dd></div>
+      <div class="part"><dt>Feedforward</dt><dd>An open&#8209;loop allocator sets a sensible starting split before the loop acts.</dd></div>
+      <div class="part"><dt>Two&#8209;pass</dt><dd>TRACE&#8209;2P probes the miscalibration, then restarts with corrected scales.</dd></div>
+    </dl>
+  </section>
+
+  <!-- results -->
+  <section id="results" class="section">
+    <p class="sec-eyebrow">Results</p>
+    <h2>Control that holds under miscalibration</h2>
+    <p class="prose" style="text-align:center;color:var(--muted);max-width:640px;">SDXL with dual ControlNets (Canny + depth) on COCO. The in&#8209;loop sensors run at a different resolution than the judges, so the controller never sees the metric it is scored on.</p>
+
+    <div class="tiles">
+      <div class="tile"><div class="num">0</div><div class="lbl">training steps and gradients</div></div>
+      <div class="tile"><div class="num">61–75%</div><div class="lbl">of the quality lost at 0.25× scales, recovered</div></div>
+      <div class="tile"><div class="num">47% → 13%</div><div class="lbl">tail constraint violations</div></div>
+      <div class="tile"><div class="num">8.6 → 5.7</div><div class="lbl">KID at 3× over&#8209;conditioning, lower is better</div></div>
+    </div>
+
+    <figure class="fig">
+      <img src="figures/qualitative_appendix.png" alt="Four rows (3x, 0.25x, N=1, LCM-8) with columns Canny reference, depth reference, baseline, and TRACE.">
+      <figcaption><b>Breadth across scales and samplers</b> (aligned COCO). Columns are the two references, the open&#8209;loop baseline, and TRACE. <b>3×:</b> over&#8209;conditioning washes the baseline out and the budget projection restores the scene. <b>0.25×:</b> the under&#8209;conditioned baseline invents a different composition and TRACE&#8209;2P recovers the referenced one. <b>N&#8202;=&#8202;1:</b> a single depth condition, so the Canny cell is blank. <b>LCM&#8209;8:</b> the few&#8209;step sampler, where in&#8209;loop TRACE recovers.</figcaption>
+    </figure>
+
+    <figure class="fig" style="margin-top:34px;">
+      <img src="figures/conflict.png" alt="Seven columns comparing Canny and depth references with Naive, Oracle, Multi-Adapter, Composable baselines, and TRACE, across four scenes with conflicting conditions.">
+      <figcaption><b>Conflicting references</b>: the Canny and depth maps come from different images, so no output can satisfy both. Oracle drops the edges and Multi&#8209;Adapter drops the depth, while Naive, Composable, and TRACE keep both in view. Here TRACE safely reverts to the feedforward baseline, which reaches the best KID (4.55) and prompt alignment (0.333).</figcaption>
+    </figure>
+
+    <figure class="fig" style="margin-top:34px;">
+      <img src="figures/conflict_ext.png" alt="Seven further conflict cases in seven columns (references plus four baselines and TRACE), with a text prompt under each row.">
+      <figcaption><b>Extended conflict</b>, seven further cases with the prompt under each row. Oracle and Multi&#8209;Adapter resolve the unsatisfiable conflict one&#8209;sidedly, one following depth and the other the edges, while Naive, Composable, and TRACE keep both references in view.</figcaption>
+    </figure>
+  </section>
+
+  <!-- bibtex -->
+  <section id="bibtex" class="section">
+    <div class="bibhead">
+      <h2>BibTeX</h2>
+      <button class="copybtn" id="copybib" type="button">Copy</button>
+    </div>
+<pre class="code" id="bibtex-code">@inproceedings{srivastava2027trace,
+  title     = {TRACE: Training-Free Output-Feedback Control
+               of Multi-Condition Diffusion Models},
+  author    = {Srivastava, Utkarsh and [Co-author] and [Advisor]},
+  booktitle = {Proceedings of the AAAI Conference on
+               Artificial Intelligence (AAAI)},
+  year      = {2027}
+}</pre>
+  </section>
+
+  <footer>
+    <p>Indian Institute of Technology Guwahati</p>
+    <p>Website template adapted from <a href="https://nerfies.github.io/" target="_blank" rel="noopener">Nerfies</a>, used under CC&#8209;BY&#8209;SA&nbsp;4.0.</p>
+  </footer>
+
+</div>
+
+<script>
+  (function(){
+    var b = document.getElementById('copybib');
+    var pre = document.getElementById('bibtex-code');
+    if(!b || !pre) return;
+    function reset(){ setTimeout(function(){ b.textContent = 'Copy'; }, 1800); }
+    function selectText(){
+      try{
+        var r = document.createRange(); r.selectNodeContents(pre);
+        var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        b.textContent = 'Select, then copy'; reset();
+      }catch(e){}
+    }
+    b.addEventListener('click', function(){
+      var t = pre.innerText;
+      try{
+        if(navigator.clipboard && navigator.clipboard.writeText){
+          navigator.clipboard.writeText(t).then(function(){ b.textContent = 'Copied'; reset(); }, selectText);
+        } else { selectText(); }
+      }catch(e){ selectText(); }
+    });
+  })();
+</script>
+</body>
+</html>
